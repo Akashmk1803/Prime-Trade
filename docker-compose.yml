@@ -1,0 +1,90 @@
+version: "3.9"
+
+services:
+  api:
+    build:
+      context: ./backend
+      target: production
+    container_name: primetrade-api
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=production
+      - PORT=5000
+      - MONGODB_URI=mongodb://mongo:27017/primetrade_db
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET}
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - primetrade-net
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: primetrade-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - primetrade-net
+
+  mongo:
+    image: mongo:7
+    container_name: primetrade-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - primetrade-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: primetrade-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - primetrade-net
+
+  # Mongo Express (dev only — remove in production)
+  mongo-express:
+    image: mongo-express
+    container_name: primetrade-mongo-ui
+    ports:
+      - "8081:8081"
+    environment:
+      - ME_CONFIG_MONGODB_SERVER=mongo
+    depends_on:
+      - mongo
+    profiles:
+      - dev
+    networks:
+      - primetrade-net
+
+networks:
+  primetrade-net:
+    driver: bridge
+
+volumes:
+  mongo-data:
